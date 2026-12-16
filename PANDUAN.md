@@ -184,6 +184,12 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
 - Jumlah subjek dan percobaan berskala demo kelas. Hasilnya tidak
   sebanding dengan angka paper yang diuji pada dataset benchmark
   ribuan citra, dan memang tidak diklaim demikian.
+- Cakupan serangan demo adalah serangan 2D: foto cetak dan replay
+  video. Serangan topeng (3D) tidak diuji karena topeng yang baik
+  meniru tekstur dan bentuk wajah asli, sehingga satu kamera RGB
+  tidak cukup; paper Suppress and Rebalance menanganinya dengan
+  modalitas tambahan depth dan inframerah. Ini batas cakupan yang
+  dinyatakan apa adanya, bukan kegagalan yang disembunyikan.
 
 ## 5. Bahan menjawab pertanyaan presentasi
 
@@ -207,3 +213,11 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
   ditulis di pembahasan Bab IV beserta arah pengembangannya, misalnya
   tantangan gerak acak (*challenge-response*) dan fitur warna yang
   lebih kaya.
+- **Kenapa topeng tidak didemokan?** Karena risiko serangan memang
+  tiga: foto, video, dan topeng, tetapi topeng adalah serangan 3D
+  yang meniru bentuk dan tekstur wajah asli. Satu webcam RGB tidak
+  punya informasi kedalaman untuk membedakannya secara andal; itulah
+  alasan paper Suppress and Rebalance memakai depth dan inframerah.
+  Demo kelompok dibatasi pada serangan 2D yang paling umum dan dapat
+  diuji dengan data primer sendiri, dan batas ini dinyatakan di
+  laporan sebagai arah pengembangan.
