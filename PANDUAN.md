@@ -191,33 +191,32 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
   modalitas tambahan depth dan inframerah. Ini batas cakupan yang
   dinyatakan apa adanya, bukan kegagalan yang disembunyikan.
 
-## 5. Bahan menjawab pertanyaan presentasi
+## 5. Diskusi rancangan
 
-- **Kenapa dua lapis, bukan satu?** Karena tiap lapis menutup kelemahan
-  lapis lain. Tekstur saja bisa dikelabui cetakan berkualitas tinggi;
-  gerak saja bisa dikelabui video replay dan foto yang digoyang.
-  Gabungan ruang dan waktu juga yang dibuktikan LBP-TOP.
-- **Kenapa tidak melatih model deep learning seperti papernya?** Karena
-  Improvement diminta berupa usulan pengembangan yang dianalisis dengan
-  data primer kelompok. Fitur klasik dan ambang terkalibrasi membuat
-  demo dapat dijalankan langsung, dijelaskan langkahnya, dan
-  dievaluasi jujur dengan APCER/BPCER pada data rekaman sendiri.
-  Melatih CNN butuh dataset besar dan hasilnya tidak terverifikasi
-  dalam waktu pengerjaan.
-- **Kenapa ambangnya dikalibrasi, tidak tetap?** Karena skor tekstur
-  bergantung pada kamera dan pencahayaan. Kalibrasi dari wajah asli di
-  lokasi yang sama membuat ambang menyesuaikan kondisi pengujian,
-  mirip penentuan ambang pada data pengembangan di paper PAD.
-- **Apa kelemahan terbesarnya?** Sensitivitas cahaya, foto yang
-  digoyang untuk lapis gerak, dan skala pengujian yang kecil. Ketiganya
-  ditulis di pembahasan Bab IV beserta arah pengembangannya, misalnya
-  tantangan gerak acak (*challenge-response*) dan fitur warna yang
-  lebih kaya.
-- **Kenapa topeng tidak didemokan?** Karena risiko serangan memang
-  tiga: foto, video, dan topeng, tetapi topeng adalah serangan 3D
-  yang meniru bentuk dan tekstur wajah asli. Satu webcam RGB tidak
-  punya informasi kedalaman untuk membedakannya secara andal; itulah
-  alasan paper Suppress and Rebalance memakai depth dan inframerah.
-  Demo kelompok dibatasi pada serangan 2D yang paling umum dan dapat
-  diuji dengan data primer sendiri, dan batas ini dinyatakan di
-  laporan sebagai arah pengembangan.
+- **Alasan dua lapis.** Tiap lapis menutup kelemahan lapis lain.
+  Tekstur saja dapat dikelabui cetakan berkualitas tinggi; gerak saja
+  dapat dikelabui video replay dan foto yang digoyang. Penggabungan
+  informasi ruang dan waktu juga merupakan temuan LBP-TOP.
+- **Alasan tanpa pelatihan model deep learning.** Improvement
+  dirancang sebagai usulan pengembangan yang dianalisis dengan data
+  primer kelompok. Fitur klasik dan ambang terkalibrasi membuat sistem
+  dapat dijalankan langsung, dijelaskan langkahnya, dan dievaluasi
+  dengan APCER/BPCER pada data rekaman sendiri. Pelatihan CNN
+  membutuhkan dataset besar dan hasilnya tidak terverifikasi dalam
+  waktu pengerjaan.
+- **Alasan ambang dikalibrasi.** Skor tekstur bergantung pada kamera
+  dan pencahayaan. Kalibrasi dari wajah asli di lokasi yang sama
+  membuat ambang menyesuaikan kondisi pengujian, sejalan dengan
+  penentuan ambang pada data pengembangan dalam literatur PAD.
+- **Kelemahan utama.** Sensitivitas cahaya, foto yang digoyang untuk
+  lapis gerak, dan skala pengujian yang kecil. Ketiganya dibahas pada
+  Bab IV beserta arah pengembangannya, misalnya tantangan gerak acak
+  (*challenge-response*) dan fitur warna yang lebih kaya.
+- **Cakupan serangan.** Risiko serangan presentasi meliputi foto,
+  video, dan topeng. Topeng merupakan serangan 3D yang meniru bentuk
+  dan tekstur wajah asli, sehingga satu webcam RGB tidak memiliki
+  informasi kedalaman untuk membedakannya secara andal; itulah alasan
+  paper Suppress and Rebalance memakai depth dan inframerah. Sistem
+  ini dibatasi pada serangan 2D yang paling umum dan dapat diuji
+  dengan data primer sendiri, dan batas tersebut dinyatakan sebagai
+  arah pengembangan.
