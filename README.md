@@ -21,16 +21,20 @@ sederhana, tanpa pelatihan model deep learning.
 
 ## Cara kerja
 
-**Lapis 1 — Tekstur patch (gagasan PatchNet).** Crop wajah dibagi menjadi
-patch 4x4. Tiap patch dihitung entropi histogram LBP dan variansi
-Laplacian-nya, lalu diambil mediannya sebagai skor tekstur. Kulit wajah
-asli memiliki tekstur mikro yang kaya, sedangkan permukaan foto cetak
-dan layar telepon cenderung lebih rata atau berpola teratur.
+**Lapis 1 — Tekstur patch berwarna (gagasan PatchNet).** Crop wajah
+dibagi menjadi patch 4x4 tanpa distorsi. Tiap patch dihitung entropi
+histogram LBP pada kanal Y, Cb, Cr dan variansi Laplacian-nya, lalu
+diambil mediannya sebagai skor tekstur. Kulit wajah asli memiliki
+tekstur mikro dan gamut warna yang kaya, sedangkan permukaan foto
+cetak dan layar telepon cenderung lebih rata atau berpola teratur.
+Grid patch digambar langsung di atas wajah pada tampilan.
 
 **Lapis 2 — Gerak temporal (gagasan TSS).** Selama jendela evaluasi
-4 detik, perubahan isi ROI wajah antar frame dan pergeseran pusat wajah
-diakumulasi menjadi skor gerak. Wajah asli menghasilkan gerak mikro dan
-kedipan; foto cetak yang dipegang diam hampir tidak menghasilkan
+4 detik, ROI wajah disejajarkan terhadap pusat kotak wajah dan
+diakumulasi menjadi citra rata-rata temporal (ditampilkan sebagai
+pratinjau di panel), sedangkan skor gerak dihitung dari perubahan isi
+ROI dan pergeseran pusat wajah. Wajah asli menghasilkan gerak mikro
+dan kedipan; foto cetak yang dipegang diam hampir tidak menghasilkan
 perubahan selain noise kamera.
 
 Keputusan **DITERIMA** hanya jika kedua lapis lolos ambangnya. Skor kedua
@@ -100,7 +104,9 @@ Keduanya mengikuti ISO/IEC 30107-3. Makin kecil keduanya, makin baik.
 
 ## Struktur berkas
 
-- `demo_anti_spoofing.py` — aplikasi demo webcam dua lapis.
+- `demo_anti_spoofing.py` — aplikasi demo webcam dua lapis beserta panel skornya.
+- `REFERENSI.md` — referensi cara kerja dan tampilan, beserta batas penyederhanaannya.
+- `docs/diagram_alur.png` — diagram alur sistem untuk laporan dan presentasi.
 - `hitung_metrik.py` — penghitung APCER/BPCER dari pencatatan.
 - `requirements.txt` — dependensi (`opencv-python`, `numpy`).
 - `hasil/` — pencatatan percobaan dan screenshot (dibuat saat demo jalan).
