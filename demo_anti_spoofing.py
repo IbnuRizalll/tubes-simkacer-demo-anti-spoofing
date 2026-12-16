@@ -279,8 +279,15 @@ def main():
                     help="ambang skor gerak temporal")
     args = ap.parse_args()
 
-    detektor = cv2.CascadeClassifier(
-        cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    # Deteksi wajah YuNet (OpenCV Zoo). Haar cascade tidak dipakai karena
+    # CascadeClassifier dihapus pada OpenCV 5; YuNet jalan di OpenCV 4.8+.
+    model = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "models", "face_detection_yunet_2023mar.onnx")
+    if not os.path.exists(model):
+        raise SystemExit(f"Model deteksi wajah tidak ditemukan: {model}")
+    detektor = cv2.FaceDetectorYN.create(model, "", (640, 480),
+                                         score_threshold=0.7,
+                                         nms_threshold=0.3, top_k=5000)
     kamera = cv2.VideoCapture(args.kamera)
     if not kamera.isOpened():
         raise SystemExit("Kamera tidak bisa dibuka. Coba --kamera 1.")
@@ -303,11 +310,16 @@ def main():
         fps = 0.9 * fps + 0.1 / max(sekarang - t_frame, 1e-6)
         t_frame = sekarang
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        wajah = detektor.detectMultiScale(gray, 1.1, 5, minSize=(90, 90))
+        detektor.setInputSize((frame.shape[1], frame.shape[0]))
+        _, wajah = detektor.detect(frame)
         skor_t, skor_g, kotak, peta = 0.0, 0.0, None, None
-        if len(wajah):
-            x, y, w, h = max(wajah, key=lambda b: b[2] * b[3])
+        if wajah is not None and len(wajah):
+            # baris YuNet: x, y, w, h, 5 titik landmark, skor
+            b = max(wajah, key=lambda r: r[2] * r[3])
+            x, y, w, h = (int(b[0]), int(b[1]), int(b[2]), int(b[3]))
+            x, y = max(x, 0), max(y, 0)
+            w = min(w, frame.shape[1] - x)
+            h = min(h, frame.shape[0] - y)
             kotak = (x, y, w, h)
             crop = frame[y:y + h, x:x + w]
             skor_t, peta = skor_tekstur_patch(crop)
