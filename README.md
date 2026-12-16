@@ -107,7 +107,7 @@ Keduanya mengikuti ISO/IEC 30107-3. Makin kecil keduanya, makin baik.
 ## Struktur berkas
 
 - `demo_anti_spoofing.py` — aplikasi demo webcam dua lapis beserta panel skornya.
-- `PANDUAN.md` — penjelasan cara kerja, panduan instalasi, kalibrasi, protokol pengujian, dan bahan menjawab pertanyaan presentasi.
+- `PANDUAN.md` — penjelasan cara kerja, panduan instalasi, kalibrasi, protokol pengujian, dan diskusi rancangan.
 - `REFERENSI.md` — referensi cara kerja dan tampilan, beserta batas penyederhanaannya.
 - `docs/diagram_alur.png` — diagram alur sistem untuk laporan dan presentasi.
 - `hitung_metrik.py` — penghitung APCER/BPCER dari pencatatan.
