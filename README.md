@@ -97,8 +97,10 @@ Keduanya mengikuti ISO/IEC 30107-3. Makin kecil keduanya, makin baik.
   sehingga wajib kalibrasi di lokasi pengujian.
 - Foto cetak yang sengaja digoyang dapat menghasilkan skor gerak,
   sehingga lapis gerak saja tidak cukup; penahannya adalah lapis tekstur.
-- Deteksi wajah memakai Haar cascade OpenCV, yang dapat gagal pada
-  sudut wajah miring atau cahaya sangat rendah.
+- Deteksi wajah memakai YuNet (OpenCV Zoo, model disertakan di
+  folder `models/`), yang dapat gagal pada sudut wajah sangat miring
+  atau cahaya sangat rendah. Haar cascade tidak dipakai karena
+  dihapus pada OpenCV 5.
 - Jumlah subjek dan percobaan berskala demo kelas, bukan evaluasi
   berskala dataset seperti pada paper yang direview.
 
