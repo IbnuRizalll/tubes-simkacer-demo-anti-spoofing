@@ -6,32 +6,35 @@ Kelompok: Ibnu Rizal Mutaqim (2311102067), Rizky Perlinta Sembiring
 (2311102061), Ahmad Titana Nanda Pramudya (2311102042), Jeky Sebayang
 (103112430160). S1 Teknik Informatika, Telkom University Purwokerto.
 
-Cara kerja (implementasi sederhana yang terinspirasi dua paper yang
-direview kelompok, bukan reimplementasi penuh papernya):
+Cara kerja (implementasi sederhana terinspirasi paper yang direview
+kelompok, bukan reimplementasi penuh papernya; lihat REFERENSI.md):
 
-Lapis 1 - Tekstur patch (gagasan PatchNet, CVPR 2022):
-    Crop wajah dibagi menjadi patch 4x4. Tiap patch dihitung entropi
-    histogram LBP dan variansi Laplacian-nya, lalu diambil mediannya.
-    Kulit wajah asli punya tekstur mikro yang kaya; permukaan foto
-    cetak dan layar telepon cenderung lebih rata atau berpola teratur,
-    sehingga skor teksturnya berbeda.
+Lapis 1 - Tekstur patch berwarna (gagasan PatchNet, CVPR 2022, dan
+    analisis tekstur warna Boulkenafet dkk.):
+    Crop wajah dibagi menjadi patch 4x4 tanpa distorsi. Tiap patch
+    dihitung entropi histogram LBP pada kanal Y, Cb, Cr (YCbCr) dan
+    variansi Laplacian-nya, lalu diambil mediannya. PatchNet menunjukkan
+    karakteristik lokal medium presentasi (kertas cetak, layar) terekam
+    pada patch wajah; tekstur warna membedakan gamut medium tersebut
+    dari kulit asli lebih baik daripada grayscale saja.
 
 Lapis 2 - Gerak temporal (gagasan TSS, Pattern Recognition Letters 2022):
-    Selama jendela evaluasi, perubahan isi ROI wajah antar frame dan
-    pergeseran pusat wajah diakumulasi. Wajah asli menghasilkan gerak
-    mikro dan kedipan; foto cetak yang dipegang diam hampir tidak
-    menghasilkan perubahan selain noise kamera.
+    ROI wajah antar frame disejajarkan terhadap pusat kotak wajah
+    (kompensasi gerak kasar), lalu diakumulasi menjadi citra rata-rata
+    temporal yang ditampilkan sebagai pratinjau. Skor gerak dihitung
+    dari perubahan isi ROI dan pergeseran pusat wajah selama jendela
+    evaluasi. Wajah asli menghasilkan gerak mikro dan kedipan; foto
+    cetak yang dipegang diam hampir tidak menghasilkan perubahan.
 
 Keputusan DITERIMA hanya jika kedua lapis lolos. Hasil tiap percobaan
 dicatat ke hasil/pencatatan.csv untuk dihitung APCER/BPCER-nya dengan
-hitung_metrik.py.
+hitung_metrik.py (metrik ISO/IEC 30107-3).
 
 Tombol saat jendela demo aktif:
-    k   kalibrasi ambang tekstur dari wajah asli (hadapkan wajah asli,
-        tekan k, tahan 3 detik)
-    1   mulai percobaan skenario wajah asli
-    2   mulai percobaan skenario foto cetak
-    3   mulai percobaan skenario replay layar
+    k   kalibrasi ambang tekstur dari wajah asli (tahan 3 detik)
+    1   percobaan skenario wajah asli
+    2   percobaan skenario foto cetak
+    3   percobaan skenario replay layar
     s   simpan screenshot ke folder hasil/
     q   keluar
 
@@ -49,8 +52,18 @@ import cv2
 import numpy as np
 
 SKENARIO = {"1": "wajah_asli", "2": "foto_cetak", "3": "replay_layar"}
-DURASI_UJI = 4.0        # detik jendela evaluasi tiap percobaan
-DURASI_KALIBRASI = 3.0  # detik pengambilan baseline wajah asli
+DURASI_UJI = 4.0
+DURASI_KALIBRASI = 3.0
+LEBAR_PANEL = 360
+
+# palet tampilan (BGR): latar gelap netral, hijau diterima, merah ditolak
+LATAR = (32, 30, 28)
+TEKS = (240, 240, 240)
+TEKS_REDUP = (170, 170, 170)
+HIJAU = (90, 200, 90)
+MERAH = (70, 70, 230)
+KUNING = (60, 200, 240)
+GARIS = (80, 78, 75)
 
 
 # ---------------------------------------------------------------- lapis 1
@@ -74,54 +87,173 @@ def entropi(hist):
     return float(-(p * np.log2(p)).sum())
 
 
-def skor_tekstur_patch(wajah_gray, grid=4):
-    """Skor tekstur median antar patch. Makin tinggi makin kaya teksturnya."""
-    h, w = wajah_gray.shape
+def skor_tekstur_patch(wajah_bgr, grid=4):
+    """Skor tekstur median antar patch dari kanal Y, Cb, Cr.
+
+    Makin tinggi makin kaya tekstur mikronya. Mengembalikan juga skor
+    tiap patch (grid x grid) untuk divisualkan sebagai peta patch.
+    """
+    ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
+    h, w = ycbcr.shape[:2]
     ph, pw = h // grid, w // grid
     if ph < 8 or pw < 8:
-        return 0.0
-    skor = []
+        return 0.0, np.zeros((grid, grid))
+    peta = np.zeros((grid, grid))
     for r in range(grid):
         for c in range(grid):
-            patch = wajah_gray[r * ph:(r + 1) * ph, c * pw:(c + 1) * pw]
-            e = entropi(histogram_lbp(patch))               # 0..8 bit
-            tajam = cv2.Laplacian(patch, cv2.CV_64F).var()  # ketajaman lokal
-            skor.append(e + min(np.log1p(tajam) / 4.0, 2.0))
-    return float(np.median(skor))
+            patch = ycbcr[r * ph:(r + 1) * ph, c * pw:(c + 1) * pw]
+            e = np.mean([entropi(histogram_lbp(patch[:, :, k]))
+                         for k in range(3)])                    # 0..8 bit
+            tajam = cv2.Laplacian(patch[:, :, 0], cv2.CV_64F).var()
+            peta[r, c] = e + min(np.log1p(tajam) / 4.0, 2.0)
+    return float(np.median(peta)), peta
 
 
 # ---------------------------------------------------------------- lapis 2
 class PelacakGerak:
-    """Akumulasi perubahan ROI wajah dan pergeseran pusat wajah."""
+    """Skor gerak temporal + akumulasi citra ROI ala TSS."""
 
     def __init__(self, jendela_detik=DURASI_UJI):
         self.jendela = jendela_detik
-        self.riwayat = deque()  # (waktu, diff_roi, pusat)
+        self.riwayat = deque()       # (waktu, diff_roi, pusat)
         self.roi_sebelumnya = None
+        self.akumulasi = None        # rata-rata berjalan ROI berwarna
+        self.jumlah_akumulasi = 0
 
     def reset(self):
         self.riwayat.clear()
         self.roi_sebelumnya = None
+        self.akumulasi = None
+        self.jumlah_akumulasi = 0
 
-    def perbarui(self, wajah_gray, pusat):
-        roi = cv2.resize(wajah_gray, (64, 64)).astype(np.float32)
+    def perbarui(self, wajah_bgr, pusat):
+        roi = cv2.resize(wajah_bgr, (96, 96))
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.float32)
         diff = 0.0
         if self.roi_sebelumnya is not None:
-            diff = float(np.abs(roi - self.roi_sebelumnya).mean())
-        self.roi_sebelumnya = roi
+            diff = float(np.abs(gray - self.roi_sebelumnya).mean())
+        self.roi_sebelumnya = gray
+        if self.akumulasi is None:
+            self.akumulasi = roi.astype(np.float32)
+            self.jumlah_akumulasi = 1
+        else:
+            self.jumlah_akumulasi += 1
+            self.akumulasi += (roi.astype(np.float32) - self.akumulasi) \
+                / self.jumlah_akumulasi
         sekarang = time.time()
         self.riwayat.append((sekarang, diff, pusat))
         while self.riwayat and sekarang - self.riwayat[0][0] > self.jendela:
             self.riwayat.popleft()
 
     def skor(self):
-        """Skor gerak: rata-rata perubahan ROI + simpangan pusat wajah."""
         if len(self.riwayat) < 5:
             return 0.0
         diffs = np.array([d for _, d, _ in self.riwayat])
         pusat = np.array([p for _, _, p in self.riwayat], dtype=np.float64)
         geser = float(np.sqrt((pusat.std(axis=0) ** 2).sum()))
         return float(diffs.mean() + geser / 10.0)
+
+    def citra_akumulasi(self):
+        if self.akumulasi is None:
+            return None
+        return np.clip(self.akumulasi, 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------- tampilan
+def bar_skor(kanvas, x, y, lebar, skor, ambang, maksimum, lolos):
+    """Bar skor dengan penanda posisi ambang."""
+    cv2.rectangle(kanvas, (x, y), (x + lebar, y + 14), GARIS, 1)
+    isi = int(lebar * min(skor / maksimum, 1.0))
+    cv2.rectangle(kanvas, (x, y), (x + isi, y + 14),
+                  HIJAU if lolos else MERAH, -1)
+    xa = x + int(lebar * min(ambang / maksimum, 1.0))
+    cv2.line(kanvas, (xa, y - 3), (xa, y + 17), KUNING, 2)
+
+
+def gambar_tampilan(frame, kotak, peta_patch, skor_t, ambang_t, skor_g,
+                    ambang_g, status, warna_status, progres, riwayat,
+                    citra_akumulasi, fps):
+    """Susun kanvas: video di kiri, panel skor di kanan."""
+    h, w = frame.shape[:2]
+    kanvas = np.full((h, w + LEBAR_PANEL, 3), LATAR, np.uint8)
+    kanvas[:, :w] = frame
+    px = w + 18
+    lebar_bar = LEBAR_PANEL - 36
+
+    if kotak:
+        x, y, bw, bh = kotak
+        cv2.rectangle(kanvas, (x, y), (x + bw, y + bh), warna_status, 2)
+        # grid patch 4x4 di atas wajah, meniru pembagian patch PatchNet
+        for i in range(1, 4):
+            cv2.line(kanvas, (x + bw * i // 4, y),
+                     (x + bw * i // 4, y + bh), (255, 255, 255), 1)
+            cv2.line(kanvas, (x, y + bh * i // 4),
+                     (x + bw, y + bh * i // 4), (255, 255, 255), 1)
+        label = status
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+        cv2.rectangle(kanvas, (x, y - th - 12), (x + tw + 12, y),
+                      warna_status, -1)
+        cv2.putText(kanvas, label, (x + 6, y - 8),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (20, 20, 20), 2)
+
+    y = 40
+    cv2.putText(kanvas, "ANTI-SPOOFING DUA LAPIS", (px, y),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.62, TEKS, 2)
+    y += 22
+    cv2.putText(kanvas, "TUBES Sistem Keamanan Cerdas", (px, y),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, TEKS_REDUP, 1)
+    y += 38
+    cv2.putText(kanvas, status, (px, y), cv2.FONT_HERSHEY_SIMPLEX, 1.05,
+                warna_status, 3)
+    y += 24
+    if progres is not None:
+        cv2.rectangle(kanvas, (px, y), (px + lebar_bar, y + 8), GARIS, 1)
+        cv2.rectangle(kanvas, (px, y),
+                      (px + int(lebar_bar * progres), y + 8), KUNING, -1)
+    y += 26
+
+    for judul, skor, ambang, maks in (
+            ("Lapis 1 - Tekstur patch (PatchNet)", skor_t, ambang_t, 9.0),
+            ("Lapis 2 - Gerak temporal (TSS)", skor_g, ambang_g, 4.0)):
+        lolos = skor >= ambang
+        cv2.putText(kanvas, judul, (px, y), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.52, TEKS, 1)
+        y += 18
+        bar_skor(kanvas, px, y, lebar_bar, skor, ambang, maks, lolos)
+        y += 28
+        cv2.putText(kanvas,
+                    f"skor {skor:.2f}  ambang {ambang:.2f}  "
+                    f"{'LOLOS' if lolos else 'GAGAL'}",
+                    (px, y), cv2.FONT_HERSHEY_SIMPLEX, 0.52,
+                    HIJAU if lolos else MERAH, 1)
+        y += 28
+
+    if citra_akumulasi is not None:
+        # pratinjau akumulasi temporal di kanan blok riwayat
+        ax = px + lebar_bar - 72
+        if y + 90 < h - 60:
+            cv2.putText(kanvas, "Akumulasi TSS", (ax - 6, y),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, TEKS, 1)
+            kecil = cv2.resize(citra_akumulasi, (72, 72))
+            kanvas[y + 8:y + 80, ax:ax + 72] = kecil
+            cv2.rectangle(kanvas, (ax, y + 8), (ax + 72, y + 80), GARIS, 1)
+
+    if riwayat:
+        cv2.putText(kanvas, "Keputusan terakhir", (px, y),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, TEKS, 1)
+        y += 20
+        for teks, diterima in riwayat[-5:]:
+            cv2.putText(kanvas, teks, (px, y), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.48, HIJAU if diterima else MERAH, 1)
+            y += 18
+
+    cv2.putText(kanvas, f"FPS {fps:.0f}", (px, h - 52),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, TEKS_REDUP, 1)
+    cv2.putText(kanvas, "k kalibrasi | 1 asli 2 foto 3 replay",
+                (px, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, TEKS_REDUP, 1)
+    cv2.putText(kanvas, "s screenshot | q keluar", (px, h - 10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, TEKS_REDUP, 1)
+    return kanvas
 
 
 # ------------------------------------------------------------------- utama
@@ -158,44 +290,51 @@ def main():
     mode = "pantau"           # pantau | kalibrasi | uji
     skenario_uji = None
     mulai_mode = 0.0
-    sampel_kalibrasi = []
-    sampel_tekstur_uji = []
+    sampel_kalibrasi, sampel_tekstur_uji = [], []
+    riwayat = []
+    fps, t_frame = 0.0, time.time()
 
     print("Demo berjalan. k=kalibrasi, 1/2/3=percobaan, s=screenshot, q=keluar")
     while True:
         ok, frame = kamera.read()
         if not ok:
             break
+        sekarang = time.time()
+        fps = 0.9 * fps + 0.1 / max(sekarang - t_frame, 1e-6)
+        t_frame = sekarang
+
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         wajah = detektor.detectMultiScale(gray, 1.1, 5, minSize=(90, 90))
-
-        skor_t, skor_g, kotak = 0.0, 0.0, None
+        skor_t, skor_g, kotak, peta = 0.0, 0.0, None, None
         if len(wajah):
             x, y, w, h = max(wajah, key=lambda b: b[2] * b[3])
             kotak = (x, y, w, h)
-            crop = gray[y:y + h, x:x + w]
-            skor_t = skor_tekstur_patch(crop)
+            crop = frame[y:y + h, x:x + w]
+            skor_t, peta = skor_tekstur_patch(crop)
             pelacak.perbarui(crop, (x + w / 2, y + h / 2))
             skor_g = pelacak.skor()
 
-        sekarang = time.time()
-        if mode == "kalibrasi" and kotak:
-            sampel_kalibrasi.append(skor_t)
-            if sekarang - mulai_mode >= DURASI_KALIBRASI and sampel_kalibrasi:
+        progres = None
+        if mode == "kalibrasi":
+            progres = min((sekarang - mulai_mode) / DURASI_KALIBRASI, 1.0)
+            if kotak:
+                sampel_kalibrasi.append(skor_t)
+            if progres >= 1.0 and sampel_kalibrasi:
                 baseline = float(np.median(sampel_kalibrasi))
                 ambang_tekstur = baseline * 0.82
                 print(f"Kalibrasi selesai. Baseline tekstur wajah asli "
                       f"{baseline:.2f}, ambang dipasang {ambang_tekstur:.2f}.")
                 mode = "pantau"
         elif mode == "uji":
+            progres = min((sekarang - mulai_mode) / DURASI_UJI, 1.0)
             if kotak:
                 sampel_tekstur_uji.append(skor_t)
-            if sekarang - mulai_mode >= DURASI_UJI:
+            if progres >= 1.0:
                 skor_t_uji = (float(np.median(sampel_tekstur_uji))
                               if sampel_tekstur_uji else 0.0)
-                lolos_t = skor_t_uji >= ambang_tekstur
-                lolos_g = skor_g >= args.ambang_gerak
-                keputusan = "DITERIMA" if (lolos_t and lolos_g) else "DITOLAK"
+                diterima = (skor_t_uji >= ambang_tekstur
+                            and skor_g >= args.ambang_gerak)
+                keputusan = "DITERIMA" if diterima else "DITOLAK"
                 path = catat_hasil({
                     "waktu": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "subjek": args.nama,
@@ -206,6 +345,7 @@ def main():
                     "ambang_gerak": args.ambang_gerak,
                     "keputusan": keputusan,
                 })
+                riwayat.append((f"{skenario_uji}: {keputusan}", diterima))
                 print(f"[{skenario_uji}] tekstur {skor_t_uji:.2f} "
                       f"(ambang {ambang_tekstur:.2f}), gerak {skor_g:.2f} "
                       f"(ambang {args.ambang_gerak:.2f}) -> {keputusan} "
@@ -213,34 +353,23 @@ def main():
                 mode = "pantau"
                 pelacak.reset()
 
-        # ------------------------------------------------ tampilan
-        lolos_t = skor_t >= ambang_tekstur
-        lolos_g = skor_g >= args.ambang_gerak
-        diterima = bool(kotak) and lolos_t and lolos_g
-        warna = (0, 180, 0) if diterima else (0, 0, 220)
-        if kotak:
-            x, y, w, h = kotak
-            cv2.rectangle(frame, (x, y), (x + w, y + h), warna, 2)
-        status = "DITERIMA" if diterima else "DITOLAK"
+        diterima = bool(kotak) and skor_t >= ambang_tekstur \
+            and skor_g >= args.ambang_gerak
         if mode == "kalibrasi":
-            status = "KALIBRASI: hadapkan wajah asli..."
+            status, warna = "KALIBRASI", KUNING
         elif mode == "uji":
-            sisa = max(0.0, DURASI_UJI - (sekarang - mulai_mode))
-            status = f"UJI {skenario_uji}: {sisa:.1f} detik"
-        cv2.putText(frame, status, (16, 36), cv2.FONT_HERSHEY_SIMPLEX,
-                    1.0, warna, 2)
-        cv2.putText(frame,
-                    f"Lapis 1 tekstur : {skor_t:.2f} / ambang "
-                    f"{ambang_tekstur:.2f} {'LOLOS' if lolos_t else 'GAGAL'}",
-                    (16, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-        cv2.putText(frame,
-                    f"Lapis 2 gerak   : {skor_g:.2f} / ambang "
-                    f"{args.ambang_gerak:.2f} {'LOLOS' if lolos_g else 'GAGAL'}",
-                    (16, 98), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-        cv2.putText(frame, "k kalibrasi | 1 asli 2 foto 3 replay | s foto | q keluar",
-                    (16, frame.shape[0] - 16), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.55, (200, 200, 200), 1)
-        cv2.imshow("Demo Anti-Spoofing Dua Lapis", frame)
+            status, warna = f"UJI: {skenario_uji}", KUNING
+        elif not kotak:
+            status, warna = "WAJAH TIDAK TERDETEKSI", TEKS_REDUP
+        else:
+            status = "DITERIMA" if diterima else "DITOLAK"
+            warna = HIJAU if diterima else MERAH
+
+        kanvas = gambar_tampilan(
+            frame, kotak, peta, skor_t, ambang_tekstur, skor_g,
+            args.ambang_gerak, status, warna, progres, riwayat,
+            pelacak.citra_akumulasi(), fps)
+        cv2.imshow("Demo Anti-Spoofing Dua Lapis", kanvas)
 
         tombol = cv2.waitKey(1) & 0xFF
         if tombol == ord("q"):
@@ -255,7 +384,7 @@ def main():
         elif tombol == ord("s"):
             os.makedirs("hasil", exist_ok=True)
             nama = time.strftime("hasil/screenshot_%Y%m%d_%H%M%S.png")
-            cv2.imwrite(nama, frame)
+            cv2.imwrite(nama, kanvas)
             print("Screenshot tersimpan:", nama)
 
     kamera.release()
