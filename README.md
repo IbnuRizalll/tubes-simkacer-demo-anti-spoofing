@@ -25,8 +25,8 @@ sederhana, tanpa pelatihan model deep learning.
 dibagi menjadi patch 4x4 tanpa distorsi. Tiap patch dihitung entropi
 histogram LBP pada kanal Y, Cb, Cr dan variansi Laplacian-nya, lalu
 diambil mediannya, lalu ditambah suku saturasi warna dan ketajaman
-Laplacian. Pada data kalibrasi kelompok, saturasi wajah asli 104,6
-berbanding 47,8 pada foto dan 42,0 pada replay layar, karena medium
+Laplacian. Pada data kalibrasi kelompok, saturasi wajah asli sekitar 100
+berbanding 66-74 pada foto dan 42-70 pada replay layar, karena medium
 cetak dan layar memantulkan warna lebih pucat daripada kulit asli.
 Grid patch digambar langsung di atas wajah pada tampilan.
 

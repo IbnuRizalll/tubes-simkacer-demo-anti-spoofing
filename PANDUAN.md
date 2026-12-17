@@ -51,10 +51,12 @@ mengambil gagasan itu dalam bentuk fitur klasik:
    yang kebetulan berisi mata atau bayangan tidak mendominasi.
 5. Skor itu ditambah suku **saturasi warna** dan **ketajaman**
    (variansi Laplacian). Alasannya dari data kalibrasi 17 Desember
-   2026: saturasi rata-rata wajah asli 104,6 berbanding 47,8 pada
-   foto dan 42,0 pada replay layar, variansi Laplacian 141 berbanding
-   sekitar 60. Medium cetak dan layar memantulkan warna lebih pucat
-   dan lebih rata daripada kulit asli. Penalti moire FFT yang sempat
+   2026: saturasi rata-rata wajah asli sekitar 100 berbanding
+   66-74 pada foto dan 42-70 pada replay layar pada dua sesi
+   kalibrasi. Medium cetak dan layar memantulkan warna lebih pucat
+   daripada kulit asli, jadi suku saturasi berbobot paling besar;
+   suku ketajaman Laplacian berbobot kecil karena foto yang
+   didekatkan ke kamera bisa setajam wajah asli. Penalti moire FFT yang sempat
    dicoba dibuang karena pada webcam nyata penaltinya sama besar
    (sekitar 3,6) untuk wajah asli maupun serangan.
 
@@ -136,7 +138,7 @@ tidak boleh memakai angka bawaan begitu saja.
 2. Hadapkan wajah ke kamera sampai kotak wajah muncul dan status
    terbaca.
 3. Tekan `k`, tahan wajah tetap di depan kamera 3 detik.
-4. Ambang tekstur terpasang otomatis sebesar 82% dari baseline wajah
+4. Ambang tekstur terpasang otomatis sebesar 90% dari baseline wajah
    asli. Nilai baseline dan ambangnya tercetak di terminal.
 
 Kalibrasi ulang bila ruangan, posisi duduk, atau pencahayaan berubah,

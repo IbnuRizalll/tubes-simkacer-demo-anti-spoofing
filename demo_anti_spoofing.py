@@ -150,8 +150,8 @@ def skor_tekstur_patch(wajah_bgr, grid=4):
     sat = float(hsv[:, :, 1].mean())
     lap = float(cv2.Laplacian(ycbcr[:, :, 0], cv2.CV_64F).var())
     skor = float(np.median(peta)) \
-        + 1.5 * np.log(max(sat, 1.0) / 50.0) \
-        + 0.5 * np.log(max(lap, 1.0) / 60.0)
+        + 3.0 * np.log(max(sat, 1.0) / 50.0) \
+        + 0.25 * np.log(max(lap, 1.0) / 60.0)
     return skor, peta
 
 
@@ -386,7 +386,7 @@ def main():
                 sampel_kalibrasi.append(skor_t)
             if progres >= 1.0 and sampel_kalibrasi:
                 baseline = float(np.median(sampel_kalibrasi))
-                ambang_tekstur = baseline * 0.82
+                ambang_tekstur = baseline * 0.90
                 print(f"Kalibrasi selesai. Baseline tekstur wajah asli "
                       f"{baseline:.2f}, ambang dipasang {ambang_tekstur:.2f}.")
                 mode = "pantau"
