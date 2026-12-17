@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Demo deteksi serangan presentasi wajah (face anti-spoofing) dua lapis.
+"""Demo deteksi serangan presentasi wajah (face anti-spoofing) tiga lapis.
 
 Tugas Besar Sistem Keamanan Cerdas — Bab IV Improvement.
 Kelompok: Ibnu Rizal Mutaqim (2311102067), Rizky Perlinta Sembiring
@@ -28,12 +28,22 @@ Lapis 2 - Gerak temporal (gagasan TSS, Pattern Recognition Letters 2022):
     diam hampir tidak menghasilkan perubahan. ROI juga diakumulasi
     menjadi citra rata-rata temporal sebagai pratinjau.
 
-Keputusan DITERIMA hanya jika kedua lapis lolos. Hasil tiap percobaan
+Lapis 3 - Identitas wajah (SFace, OpenCV Zoo):
+    Kalibrasi tombol k sekaligus mendaftarkan embedding wajah subjek.
+    Wajah di depan kamera dibandingkan kemiripannya (cosine similarity)
+    dengan embedding terdaftar. Lapis ini menjawab "wajah siapa",
+    melengkapi dua lapis anti-spoofing yang menjawab "wajah hidup atau
+    medium serangan": wajah asli orang lain lolos lapis 1-2 tetapi
+    gagal di lapis ini, foto wajah subjek sendiri gagal di lapis 1.
+    Ambang kemiripan 0,363 adalah ambang cosine yang direkomendasikan
+    OpenCV Zoo untuk SFace. Sebelum kalibrasi lapis ini belum aktif.
+
+Keputusan DITERIMA hanya jika ketiga lapis lolos. Hasil tiap percobaan
 dicatat ke hasil/pencatatan.csv untuk dihitung APCER/BPCER-nya dengan
 hitung_metrik.py (metrik ISO/IEC 30107-3).
 
 Tombol saat jendela demo aktif:
-    k   kalibrasi ambang tekstur dari wajah asli (tahan 3 detik)
+    k   kalibrasi ambang tekstur + daftarkan identitas (tahan 3 detik)
     1   percobaan skenario wajah asli
     2   percobaan skenario foto cetak
     3   percobaan skenario replay layar
@@ -222,8 +232,8 @@ def bar_skor(kanvas, x, y, lebar, skor, ambang, maksimum, lolos):
 
 
 def gambar_tampilan(frame, kotak, peta_patch, skor_t, ambang_t, skor_g,
-                    ambang_g, status, warna_status, progres, riwayat,
-                    citra_akumulasi, fps):
+                    ambang_g, skor_i, ambang_i, status, warna_status,
+                    progres, riwayat, citra_akumulasi, fps):
     """Susun kanvas: video di kiri, panel skor di kanan."""
     h, w = frame.shape[:2]
     kanvas = np.full((h, w + LEBAR_PANEL, 3), LATAR, np.uint8)
@@ -248,7 +258,7 @@ def gambar_tampilan(frame, kotak, peta_patch, skor_t, ambang_t, skor_g,
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (20, 20, 20), 2)
 
     y = 40
-    cv2.putText(kanvas, "ANTI-SPOOFING DUA LAPIS", (px, y),
+    cv2.putText(kanvas, "ANTI-SPOOFING TIGA LAPIS", (px, y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.62, TEKS, 2)
     y += 22
     cv2.putText(kanvas, "TUBES Sistem Keamanan Cerdas", (px, y),
@@ -265,7 +275,8 @@ def gambar_tampilan(frame, kotak, peta_patch, skor_t, ambang_t, skor_g,
 
     for judul, skor, ambang, maks in (
             ("Lapis 1 - Tekstur patch (PatchNet)", skor_t, ambang_t, 9.0),
-            ("Lapis 2 - Gerak temporal (TSS)", skor_g, ambang_g, 4.0)):
+            ("Lapis 2 - Gerak temporal (TSS)", skor_g, ambang_g, 4.0),
+            ("Lapis 3 - Identitas wajah (SFace)", skor_i, ambang_i, 1.0)):
         lolos = skor >= ambang
         cv2.putText(kanvas, judul, (px, y), cv2.FONT_HERSHEY_SIMPLEX,
                     0.52, TEKS, 1)
@@ -321,13 +332,15 @@ def catat_hasil(baris, folder="hasil"):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Demo anti-spoofing dua lapis")
+    ap = argparse.ArgumentParser(description="Demo anti-spoofing tiga lapis")
     ap.add_argument("--nama", default="subjek", help="nama subjek uji")
     ap.add_argument("--kamera", type=int, default=0, help="indeks kamera")
     ap.add_argument("--ambang-tekstur", type=float, default=7.6,
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
     ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")
+    ap.add_argument("--ambang-identitas", type=float, default=0.363,
+                    help="ambang cosine similarity SFace (rekomendasi OpenCV Zoo)")
     ap.add_argument("--debug", action="store_true",
                     help="cetak fitur mentah tiap percobaan untuk kalibrasi")
     args = ap.parse_args()
@@ -341,6 +354,13 @@ def main():
     detektor = cv2.FaceDetectorYN.create(model, "", (640, 480),
                                          score_threshold=0.7,
                                          nms_threshold=0.3, top_k=5000)
+    model_sface = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "models",
+                               "face_recognition_sface_2021dec_int8.onnx")
+    if not os.path.exists(model_sface):
+        raise SystemExit(f"Model pengenalan wajah tidak ditemukan: "
+                         f"{model_sface}")
+    pengenal = cv2.FaceRecognizerSF.create(model_sface, "")
     kamera = cv2.VideoCapture(args.kamera)
     if not kamera.isOpened():
         raise SystemExit("Kamera tidak bisa dibuka. Coba --kamera 1.")
@@ -351,6 +371,8 @@ def main():
     skenario_uji = None
     mulai_mode = 0.0
     sampel_kalibrasi, sampel_tekstur_uji, sampel_fitur_uji = [], [], []
+    sampel_embedding, sampel_identitas_uji = [], []
+    embedding_terdaftar = None
     riwayat = []
     fps, t_frame = 0.0, time.time()
 
@@ -365,7 +387,8 @@ def main():
 
         detektor.setInputSize((frame.shape[1], frame.shape[0]))
         _, wajah = detektor.detect(frame)
-        skor_t, skor_g, kotak, peta = 0.0, 0.0, None, None
+        skor_t, skor_g, skor_i, kotak, peta = 0.0, 0.0, 0.0, None, None
+        embedding = None
         if wajah is not None and len(wajah):
             # baris YuNet: x, y, w, h, 5 titik landmark, skor
             b = max(wajah, key=lambda r: r[2] * r[3])
@@ -378,29 +401,47 @@ def main():
             skor_t, peta = skor_tekstur_patch(crop)
             pelacak.perbarui(crop, (x + w / 2, y + h / 2))
             skor_g = pelacak.skor()
+            wajah_selaras = pengenal.alignCrop(frame, b)
+            embedding = pengenal.feature(wajah_selaras).flatten()
+            embedding = embedding / max(np.linalg.norm(embedding), 1e-9)
+            if embedding_terdaftar is not None:
+                skor_i = float(np.dot(embedding, embedding_terdaftar))
 
         progres = None
         if mode == "kalibrasi":
             progres = min((sekarang - mulai_mode) / DURASI_KALIBRASI, 1.0)
             if kotak:
                 sampel_kalibrasi.append(skor_t)
+                if embedding is not None:
+                    sampel_embedding.append(embedding)
             if progres >= 1.0 and sampel_kalibrasi:
                 baseline = float(np.median(sampel_kalibrasi))
                 ambang_tekstur = baseline * 0.90
+                if sampel_embedding:
+                    rata = np.median(sampel_embedding, axis=0)
+                    embedding_terdaftar = rata / max(
+                        np.linalg.norm(rata), 1e-9)
                 print(f"Kalibrasi selesai. Baseline tekstur wajah asli "
-                      f"{baseline:.2f}, ambang dipasang {ambang_tekstur:.2f}.")
+                      f"{baseline:.2f}, ambang dipasang {ambang_tekstur:.2f}. "
+                      f"Identitas {args.nama} terdaftar.")
                 mode = "pantau"
         elif mode == "uji":
             progres = min((sekarang - mulai_mode) / DURASI_UJI, 1.0)
             if kotak:
                 sampel_tekstur_uji.append(skor_t)
+                sampel_identitas_uji.append(skor_i)
                 if args.debug:
                     sampel_fitur_uji.append(fitur_debug(crop))
             if progres >= 1.0:
                 skor_t_uji = (float(np.median(sampel_tekstur_uji))
                               if sampel_tekstur_uji else 0.0)
+                skor_i_uji = (float(np.median(sampel_identitas_uji))
+                              if sampel_identitas_uji else 0.0)
+                identitas_lolos = (embedding_terdaftar is None
+                                   or skor_i_uji >= args.ambang_identitas)
                 diterima = (skor_t_uji >= ambang_tekstur
-                            and skor_g >= args.ambang_gerak)
+                            and skor_g >= args.ambang_gerak
+                            and identitas_lolos)
                 keputusan = "DITERIMA" if diterima else "DITOLAK"
                 path = catat_hasil({
                     "waktu": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -410,6 +451,8 @@ def main():
                     "ambang_tekstur": round(ambang_tekstur, 3),
                     "skor_gerak": round(skor_g, 3),
                     "ambang_gerak": args.ambang_gerak,
+                    "kemiripan_identitas": round(skor_i_uji, 3),
+                    "ambang_identitas": args.ambang_identitas,
                     "keputusan": keputusan,
                 })
                 riwayat.append((f"{skenario_uji}: {keputusan}", diterima))
@@ -420,13 +463,17 @@ def main():
                     print(f"[debug {skenario_uji}] {median}")
                 print(f"[{skenario_uji}] tekstur {skor_t_uji:.2f} "
                       f"(ambang {ambang_tekstur:.2f}), gerak {skor_g:.2f} "
-                      f"(ambang {args.ambang_gerak:.2f}) -> {keputusan} "
+                      f"(ambang {args.ambang_gerak:.2f}), identitas "
+                      f"{skor_i_uji:.3f} (ambang "
+                      f"{args.ambang_identitas:.3f}) -> {keputusan} "
                       f"tercatat di {path}")
                 mode = "pantau"
                 pelacak.reset()
 
         diterima = bool(kotak) and skor_t >= ambang_tekstur \
-            and skor_g >= args.ambang_gerak
+            and skor_g >= args.ambang_gerak \
+            and (embedding_terdaftar is None
+                 or skor_i >= args.ambang_identitas)
         if mode == "kalibrasi":
             status, warna = "KALIBRASI", KUNING
         elif mode == "uji":
@@ -439,19 +486,22 @@ def main():
 
         kanvas = gambar_tampilan(
             frame, kotak, peta, skor_t, ambang_tekstur, skor_g,
-            args.ambang_gerak, status, warna, progres, riwayat,
+            args.ambang_gerak, skor_i, args.ambang_identitas, status,
+            warna, progres, riwayat,
             pelacak.citra_akumulasi(), fps)
-        cv2.imshow("Demo Anti-Spoofing Dua Lapis", kanvas)
+        cv2.imshow("Demo Anti-Spoofing Tiga Lapis", kanvas)
 
         tombol = cv2.waitKey(1) & 0xFF
         if tombol == ord("q"):
             break
         elif tombol == ord("k"):
-            mode, mulai_mode, sampel_kalibrasi = "kalibrasi", sekarang, []
+            mode, mulai_mode = "kalibrasi", sekarang
+            sampel_kalibrasi, sampel_embedding = [], []
         elif tombol < 128 and chr(tombol) in SKENARIO:
             mode, mulai_mode = "uji", sekarang
             skenario_uji = SKENARIO[chr(tombol)]
             sampel_tekstur_uji, sampel_fitur_uji = [], []
+            sampel_identitas_uji = []
             pelacak.reset()
         elif tombol == ord("s"):
             os.makedirs("hasil", exist_ok=True)

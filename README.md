@@ -39,7 +39,10 @@ tangan tidak terhitung sebagai gerak wajah. Wajah asli menghasilkan gerak mikro
 dan kedipan; foto cetak yang dipegang diam hampir tidak menghasilkan
 perubahan selain noise kamera.
 
-Keputusan **DITERIMA** hanya jika kedua lapis lolos ambangnya. Skor kedua
+Keputusan **DITERIMA** hanya jika ketiga lapis lolos ambangnya: tekstur,
+gerak, dan identitas wajah (embedding SFace yang didaftarkan saat
+kalibrasi, ambang cosine similarity 0,363 rekomendasi OpenCV Zoo).
+Wajah asli orang lain ditolak lapis identitas. Skor ketiga
 lapis ditampilkan langsung di layar agar perilaku sistem bisa diamati
 saat presentasi.
 
@@ -83,7 +86,7 @@ python hitung_metrik.py
 ```
 
 Hasil tiap percobaan tercatat otomatis di `hasil/pencatatan.csv`
-(waktu, subjek, skenario, skor kedua lapis, ambang, keputusan).
+(waktu, subjek, skenario, skor ketiga lapis, ambang, keputusan).
 
 ## Metrik
 
@@ -108,7 +111,7 @@ Keduanya mengikuti ISO/IEC 30107-3. Makin kecil keduanya, makin baik.
 
 ## Struktur berkas
 
-- `demo_anti_spoofing.py` — aplikasi demo webcam dua lapis beserta panel skornya.
+- `demo_anti_spoofing.py` — aplikasi demo webcam tiga lapis beserta panel skornya.
 - `PANDUAN.md` — penjelasan cara kerja, panduan instalasi, kalibrasi, protokol pengujian, dan diskusi rancangan.
 - `REFERENSI.md` — referensi cara kerja dan tampilan, beserta batas penyederhanaannya.
 - `docs/diagram_alur.png` — diagram alur sistem untuk laporan dan presentasi.

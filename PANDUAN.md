@@ -7,7 +7,7 @@ hasilnya siap masuk Bab IV laporan.
 ## 1. Demo ini apa
 
 Demo ini adalah implementasi Improvement kelompok: deteksi serangan
-presentasi wajah (*presentation attack*) dua lapis yang berjalan langsung
+presentasi wajah (*presentation attack*) tiga lapis yang berjalan langsung
 di webcam laptop. Sistem memutuskan wajah di depan kamera **DITERIMA**
 sebagai wajah asli atau **DITOLAK** sebagai serangan, berdasarkan dua
 pemeriksaan yang harus sama-sama lolos:
@@ -16,7 +16,7 @@ pemeriksaan yang harus sama-sama lolos:
 - **Lapis 2, gerak temporal** — memeriksa perubahan wajah selama
   4 detik.
 
-Dua lapis ini menggabungkan gagasan dua paper yang direview kelompok:
+Dua lapis anti-spoofing ini menggabungkan gagasan dua paper yang direview kelompok, ditambah lapis ketiga pengenalan identitas:
 PatchNet (paper 1) dan TSS (paper 2). Rujukan lengkap dan batas
 penyederhanaannya ada di [REFERENSI.md](REFERENSI.md), diagram alurnya
 di [docs/diagram_alur.png](docs/diagram_alur.png).
@@ -205,7 +205,14 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
 
 ## 5. Diskusi rancangan
 
-- **Alasan dua lapis.** Tiap lapis menutup kelemahan lapis lain.
+- **Alasan tiga lapis.** Tiap lapis menutup kelemahan lapis lain.
+  Lapis identitas (SFace) menjawab "wajah siapa": kalibrasi sekaligus
+  mendaftarkan embedding wajah subjek, dan wajah asli orang lain
+  ditolak karena kemiripan cosine-nya di bawah ambang 0,363
+  (rekomendasi OpenCV Zoo), walaupun lolos dua lapis anti-spoofing.
+  Lapis ini di luar cakupan anti-spoofing murni dan menunjukkan
+  penggabungan anti-spoofing dengan pengenalan wajah pada sistem
+  nyata.
   Tekstur saja dapat dikelabui cetakan berkualitas tinggi; gerak saja
   dapat dikelabui video replay dan foto yang digoyang. Penggabungan
   informasi ruang dan waktu juga merupakan temuan LBP-TOP.
