@@ -146,7 +146,13 @@ def skor_tekstur_patch(wajah_bgr, grid=4):
                          for k in range(3)])                    # 0..8 bit
             tajam = cv2.Laplacian(patch[:, :, 0], cv2.CV_64F).var()
             peta[r, c] = e + min(np.log1p(tajam) / 4.0, 2.0)
-    return float(np.median(peta)) - penalti_moire(wajah_bgr), peta
+    hsv = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2HSV)
+    sat = float(hsv[:, :, 1].mean())
+    lap = float(cv2.Laplacian(ycbcr[:, :, 0], cv2.CV_64F).var())
+    skor = float(np.median(peta)) \
+        + 1.5 * np.log(max(sat, 1.0) / 50.0) \
+        + 0.5 * np.log(max(lap, 1.0) / 60.0)
+    return skor, peta
 
 
 # ---------------------------------------------------------------- lapis 2
@@ -318,7 +324,7 @@ def main():
     ap = argparse.ArgumentParser(description="Demo anti-spoofing dua lapis")
     ap.add_argument("--nama", default="subjek", help="nama subjek uji")
     ap.add_argument("--kamera", type=int, default=0, help="indeks kamera")
-    ap.add_argument("--ambang-tekstur", type=float, default=5.2,
+    ap.add_argument("--ambang-tekstur", type=float, default=6.4,
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
     ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")

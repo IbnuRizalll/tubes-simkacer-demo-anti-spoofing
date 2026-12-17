@@ -49,16 +49,18 @@ mengambil gagasan itu dalam bentuk fitur klasik:
 3. Ditambah ketajaman lokal dari variansi Laplacian kanal Y.
 4. Skor tekstur adalah **median** skor seluruh patch, supaya satu patch
    yang kebetulan berisi mata atau bayangan tidak mendominasi.
-5. Skor itu dikurangi **penalti moire**: pola piksel layar dan raster
-   cetak menimbulkan puncak periodik kuat pada spektrum frekuensi
-   (FFT) crop wajah, sedangkan kulit asli spektrumnya menyebar.
-   Penalti ini ditambahkan setelah uji 17 Desember 2026 menunjukkan
-   foto dari layar HP bertekstur kaya (skor 5,84 sampai 6,11, mendekati
-   wajah asli 6,27) sehingga lolos ambang tanpa penalti.
+5. Skor itu ditambah suku **saturasi warna** dan **ketajaman**
+   (variansi Laplacian). Alasannya dari data kalibrasi 17 Desember
+   2026: saturasi rata-rata wajah asli 104,6 berbanding 47,8 pada
+   foto dan 42,0 pada replay layar, variansi Laplacian 141 berbanding
+   sekitar 60. Medium cetak dan layar memantulkan warna lebih pucat
+   dan lebih rata daripada kulit asli. Penalti moire FFT yang sempat
+   dicoba dibuang karena pada webcam nyata penaltinya sama besar
+   (sekitar 3,6) untuk wajah asli maupun serangan.
 
-Wajah asli menghasilkan skor tekstur tinggi. Foto cetak dan layar
-turun skornya karena penalti moire. Skor dibandingkan dengan ambang
-hasil kalibrasi (lihat 3.3).
+Wajah asli menghasilkan skor tekstur tinggi, foto dan replay layar
+lebih rendah. Skor dibandingkan dengan ambang hasil kalibrasi
+(lihat 3.3), ambang awalnya 6,4.
 
 ### 2.3 Lapis 2: gerak temporal (gagasan TSS)
 
@@ -185,7 +187,7 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
   pengujian kelompok.
 - Foto yang dipegang tangan tetap dapat lolos lapis gerak karena
   goyangan menyisakan perubahan setelah penjajaran; penahannya adalah
-  lapis tekstur beserta penalti moire-nya. Ini keterbatasan yang
+  lapis tekstur. Ini keterbatasan yang
   diakui di laporan, bukan disembunyikan.
 - Ambang tekstur sensitif terhadap cahaya. Ruangan yang berubah terang
   atau gelap di tengah pengujian mengharuskan kalibrasi ulang.
