@@ -324,7 +324,7 @@ def main():
     ap = argparse.ArgumentParser(description="Demo anti-spoofing dua lapis")
     ap.add_argument("--nama", default="subjek", help="nama subjek uji")
     ap.add_argument("--kamera", type=int, default=0, help="indeks kamera")
-    ap.add_argument("--ambang-tekstur", type=float, default=6.4,
+    ap.add_argument("--ambang-tekstur", type=float, default=7.6,
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
     ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")

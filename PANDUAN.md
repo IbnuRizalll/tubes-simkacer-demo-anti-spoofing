@@ -62,7 +62,7 @@ mengambil gagasan itu dalam bentuk fitur klasik:
 
 Wajah asli menghasilkan skor tekstur tinggi, foto dan replay layar
 lebih rendah. Skor dibandingkan dengan ambang hasil kalibrasi
-(lihat 3.3), ambang awalnya 6,4.
+(lihat 3.3), ambang awalnya 7,6.
 
 ### 2.3 Lapis 2: gerak temporal (gagasan TSS)
 
