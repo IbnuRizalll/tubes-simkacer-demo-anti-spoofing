@@ -13,18 +13,20 @@ Lapis 1 - Tekstur patch berwarna (gagasan PatchNet, CVPR 2022, dan
     analisis tekstur warna Boulkenafet dkk.):
     Crop wajah dibagi menjadi patch 4x4 tanpa distorsi. Tiap patch
     dihitung entropi histogram LBP pada kanal Y, Cb, Cr (YCbCr) dan
-    variansi Laplacian-nya, lalu diambil mediannya. PatchNet menunjukkan
-    karakteristik lokal medium presentasi (kertas cetak, layar) terekam
-    pada patch wajah; tekstur warna membedakan gamut medium tersebut
-    dari kulit asli lebih baik daripada grayscale saja.
+    variansi Laplacian-nya, lalu diambil mediannya. Skor itu dikurangi
+    penalti moire: pola piksel layar dan raster cetak menimbulkan puncak
+    periodik kuat pada spektrum frekuensi (FFT), sedangkan kulit asli
+    spektrumnya menyebar. Tanpa penalti ini foto layar justru bertekstur
+    kaya dan skornya mendekati wajah asli.
 
 Lapis 2 - Gerak temporal (gagasan TSS, Pattern Recognition Letters 2022):
-    ROI wajah antar frame disejajarkan terhadap pusat kotak wajah
-    (kompensasi gerak kasar), lalu diakumulasi menjadi citra rata-rata
-    temporal yang ditampilkan sebagai pratinjau. Skor gerak dihitung
-    dari perubahan isi ROI dan pergeseran pusat wajah selama jendela
-    evaluasi. Wajah asli menghasilkan gerak mikro dan kedipan; foto
-    cetak yang dipegang diam hampir tidak menghasilkan perubahan.
+    ROI wajah antar frame disejajarkan dengan korelasi fase sebelum
+    selisihnya dihitung, sehingga goyangan tangan yang menggeser
+    seluruh foto tidak terhitung sebagai gerak wajah. Skor gerak adalah
+    perubahan isi ROI yang tersisa setelah penjajaran: gerak mikro dan
+    kedipan wajah asli tetap terbaca, foto yang digoyang atau dipegang
+    diam hampir tidak menghasilkan perubahan. ROI juga diakumulasi
+    menjadi citra rata-rata temporal sebagai pratinjau.
 
 Keputusan DITERIMA hanya jika kedua lapis lolos. Hasil tiap percobaan
 dicatat ke hasil/pencatatan.csv untuk dihitung APCER/BPCER-nya dengan
@@ -87,6 +89,25 @@ def entropi(hist):
     return float(-(p * np.log2(p)).sum())
 
 
+def penalti_moire(wajah_bgr):
+    """Penalti pola periodik medium presentasi dari spektrum FFT.
+
+    Piksel layar dan raster cetak menghasilkan puncak frekuensi yang
+    menonjol pada cincin frekuensi tinggi; kulit asli tidak. Penalti
+    nol untuk spektrum menyebar dan membesar mengikuti ketajaman puncak.
+    """
+    gray = cv2.cvtColor(cv2.resize(wajah_bgr, (256, 256)),
+                        cv2.COLOR_BGR2GRAY).astype(np.float32)
+    gray -= gray.mean()
+    jendela = np.outer(np.hanning(256), np.hanning(256)).astype(np.float32)
+    spektrum = np.abs(np.fft.fftshift(np.fft.fft2(gray * jendela)))
+    y, x = np.mgrid[0:256, 0:256]
+    r = np.sqrt((x - 128) ** 2 + (y - 128) ** 2)
+    nilai = spektrum[(r > 24) & (r < 120)]
+    rasio = np.percentile(nilai, 99.9) / (np.median(nilai) + 1e-6)
+    return float(max(0.0, np.log10(rasio) - 0.55) * 3.0)
+
+
 def skor_tekstur_patch(wajah_bgr, grid=4):
     """Skor tekstur median antar patch dari kanal Y, Cb, Cr.
 
@@ -106,7 +127,7 @@ def skor_tekstur_patch(wajah_bgr, grid=4):
                          for k in range(3)])                    # 0..8 bit
             tajam = cv2.Laplacian(patch[:, :, 0], cv2.CV_64F).var()
             peta[r, c] = e + min(np.log1p(tajam) / 4.0, 2.0)
-    return float(np.median(peta)), peta
+    return float(np.median(peta)) - penalti_moire(wajah_bgr), peta
 
 
 # ---------------------------------------------------------------- lapis 2
@@ -128,10 +149,17 @@ class PelacakGerak:
 
     def perbarui(self, wajah_bgr, pusat):
         roi = cv2.resize(wajah_bgr, (96, 96))
-        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        gray = cv2.GaussianBlur(
+            cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY), (5, 5), 0
+        ).astype(np.float32)
         diff = 0.0
         if self.roi_sebelumnya is not None:
-            diff = float(np.abs(gray - self.roi_sebelumnya).mean())
+            (dx, dy), _ = cv2.phaseCorrelate(self.roi_sebelumnya, gray)
+            sejajar = cv2.warpAffine(
+                self.roi_sebelumnya,
+                np.float32([[1, 0, dx], [0, 1, dy]]), (96, 96),
+                borderMode=cv2.BORDER_REPLICATE)
+            diff = min(float(np.abs(gray - sejajar)[8:-8, 8:-8].mean()), 4.0)
         self.roi_sebelumnya = gray
         if self.akumulasi is None:
             self.akumulasi = roi.astype(np.float32)
@@ -149,9 +177,7 @@ class PelacakGerak:
         if len(self.riwayat) < 5:
             return 0.0
         diffs = np.array([d for _, d, _ in self.riwayat])
-        pusat = np.array([p for _, _, p in self.riwayat], dtype=np.float64)
-        geser = float(np.sqrt((pusat.std(axis=0) ** 2).sum()))
-        return float(diffs.mean() + geser / 10.0)
+        return float(diffs.mean())
 
     def citra_akumulasi(self):
         if self.akumulasi is None:
@@ -275,7 +301,7 @@ def main():
     ap.add_argument("--kamera", type=int, default=0, help="indeks kamera")
     ap.add_argument("--ambang-tekstur", type=float, default=5.2,
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
-    ap.add_argument("--ambang-gerak", type=float, default=1.2,
+    ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")
     args = ap.parse_args()
 

@@ -47,12 +47,18 @@ mengambil gagasan itu dalam bentuk fitur klasik:
    medium cetak dan layar lebih terbatas daripada kulit asli
    (Boulkenafet dkk.).
 3. Ditambah ketajaman lokal dari variansi Laplacian kanal Y.
-4. Skor tekstur akhir adalah **median** skor seluruh patch, supaya satu
-   patch yang kebetulan berisi mata atau bayangan tidak mendominasi.
+4. Skor tekstur adalah **median** skor seluruh patch, supaya satu patch
+   yang kebetulan berisi mata atau bayangan tidak mendominasi.
+5. Skor itu dikurangi **penalti moire**: pola piksel layar dan raster
+   cetak menimbulkan puncak periodik kuat pada spektrum frekuensi
+   (FFT) crop wajah, sedangkan kulit asli spektrumnya menyebar.
+   Penalti ini ditambahkan setelah uji 17 Desember 2026 menunjukkan
+   foto dari layar HP bertekstur kaya (skor 5,84 sampai 6,11, mendekati
+   wajah asli 6,27) sehingga lolos ambang tanpa penalti.
 
 Wajah asli menghasilkan skor tekstur tinggi. Foto cetak dan layar
-cenderung lebih rendah karena permukaannya lebih rata atau berpola
-teratur. Skor dibandingkan dengan ambang hasil kalibrasi (lihat 3.3).
+turun skornya karena penalti moire. Skor dibandingkan dengan ambang
+hasil kalibrasi (lihat 3.3).
 
 ### 2.3 Lapis 2: gerak temporal (gagasan TSS)
 
@@ -60,13 +66,15 @@ TSS mengakumulasi frame video yang sudah disejajarkan menjadi satu
 citra yang mengodekan penampilan dan dinamika temporal. Demo ini
 mengambil gagasan akumulasinya:
 
-1. ROI wajah tiap frame diubah ke ukuran tetap 96x96, disejajarkan
-   terhadap pusat kotak wajah (kompensasi gerak kasar).
-2. ROI diakumulasi menjadi citra rata-rata berjalan, ditampilkan
+1. ROI wajah tiap frame diubah ke ukuran tetap 96x96 dan dihaluskan
+   untuk menekan noise kamera.
+2. ROI antar frame disejajarkan dengan korelasi fase sebelum
+   selisihnya dihitung, sehingga goyangan tangan yang menggeser
+   seluruh foto tidak terhitung sebagai gerak wajah.
+3. ROI diakumulasi menjadi citra rata-rata berjalan, ditampilkan
    sebagai pratinjau **Akumulasi TSS** di panel.
-3. Skor gerak dihitung dari rata-rata perubahan isi ROI antar frame
-   ditambah simpangan posisi pusat wajah, selama jendela evaluasi
-   4 detik.
+4. Skor gerak adalah rata-rata perubahan isi ROI setelah penjajaran
+   selama jendela evaluasi 4 detik, dengan ambang awal 0,35.
 
 Wajah asli menghasilkan gerak mikro, kedipan, dan perubahan ekspresi
 kecil, sehingga skor geraknya tinggi. Foto cetak yang dipegang diam
@@ -175,10 +183,10 @@ diagram alur, screenshot tiga skenario, dan pembahasan keterbatasan.
   2026, malam, pencahayaan kamar) adalah 6,27 terhadap ambang awal
   5,20. Angka ini hanya contoh satu subjek satu ruangan, bukan hasil
   pengujian kelompok.
-- Skor gerak wajah asli jauh di atas ambang 1,20. Konsekuensinya, foto
-  yang sengaja digoyang dapat lolos lapis gerak; penahannya adalah
-  lapis tekstur. Ini keterbatasan yang diakui di laporan, bukan
-  disembunyikan.
+- Foto yang dipegang tangan tetap dapat lolos lapis gerak karena
+  goyangan menyisakan perubahan setelah penjajaran; penahannya adalah
+  lapis tekstur beserta penalti moire-nya. Ini keterbatasan yang
+  diakui di laporan, bukan disembunyikan.
 - Ambang tekstur sensitif terhadap cahaya. Ruangan yang berubah terang
   atau gelap di tengah pengujian mengharuskan kalibrasi ulang.
 - Jumlah subjek dan percobaan berskala demo kelas. Hasilnya tidak

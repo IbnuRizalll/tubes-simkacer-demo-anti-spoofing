@@ -24,16 +24,19 @@ sederhana, tanpa pelatihan model deep learning.
 **Lapis 1 — Tekstur patch berwarna (gagasan PatchNet).** Crop wajah
 dibagi menjadi patch 4x4 tanpa distorsi. Tiap patch dihitung entropi
 histogram LBP pada kanal Y, Cb, Cr dan variansi Laplacian-nya, lalu
-diambil mediannya sebagai skor tekstur. Kulit wajah asli memiliki
-tekstur mikro dan gamut warna yang kaya, sedangkan permukaan foto
-cetak dan layar telepon cenderung lebih rata atau berpola teratur.
+diambil mediannya, lalu dikurangi penalti moire dari spektrum FFT
+crop wajah. Kulit wajah asli memiliki tekstur mikro dan gamut warna
+yang kaya dengan spektrum menyebar, sedangkan pola piksel layar dan
+raster cetak menimbulkan puncak frekuensi periodik yang menekan
+skornya.
 Grid patch digambar langsung di atas wajah pada tampilan.
 
 **Lapis 2 — Gerak temporal (gagasan TSS).** Selama jendela evaluasi
 4 detik, ROI wajah disejajarkan terhadap pusat kotak wajah dan
 diakumulasi menjadi citra rata-rata temporal (ditampilkan sebagai
 pratinjau di panel), sedangkan skor gerak dihitung dari perubahan isi
-ROI dan pergeseran pusat wajah. Wajah asli menghasilkan gerak mikro
+ROI setelah penjajaran korelasi fase antar frame, sehingga goyangan
+tangan tidak terhitung sebagai gerak wajah. Wajah asli menghasilkan gerak mikro
 dan kedipan; foto cetak yang dipegang diam hampir tidak menghasilkan
 perubahan selain noise kamera.
 
