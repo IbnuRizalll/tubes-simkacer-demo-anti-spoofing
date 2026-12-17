@@ -108,6 +108,25 @@ def penalti_moire(wajah_bgr):
     return float(max(0.0, np.log10(rasio) - 0.55) * 3.0)
 
 
+def fitur_debug(wajah_bgr):
+    """Fitur mentah crop wajah untuk kalibrasi pembeda medium presentasi."""
+    ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
+    hsv = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2HSV)
+    gray = ycbcr[:, :, 0]
+    return {
+        "ent_Y": round(float(entropi(histogram_lbp(gray))), 3),
+        "ent_Cr": round(float(entropi(histogram_lbp(ycbcr[:, :, 1]))), 3),
+        "ent_Cb": round(float(entropi(histogram_lbp(ycbcr[:, :, 2]))), 3),
+        "std_Cr": round(float(ycbcr[:, :, 1].std()), 2),
+        "std_Cb": round(float(ycbcr[:, :, 2].std()), 2),
+        "lap_var": round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 1),
+        "sat_mean": round(float(hsv[:, :, 1].mean()), 1),
+        "sat_std": round(float(hsv[:, :, 1].std()), 1),
+        "glare": round(float((gray > 240).mean()), 4),
+        "penalti_moire": round(penalti_moire(wajah_bgr), 3),
+    }
+
+
 def skor_tekstur_patch(wajah_bgr, grid=4):
     """Skor tekstur median antar patch dari kanal Y, Cb, Cr.
 
@@ -303,6 +322,8 @@ def main():
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
     ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")
+    ap.add_argument("--debug", action="store_true",
+                    help="cetak fitur mentah tiap percobaan untuk kalibrasi")
     args = ap.parse_args()
 
     # Deteksi wajah YuNet (OpenCV Zoo). Haar cascade tidak dipakai karena
@@ -323,7 +344,7 @@ def main():
     mode = "pantau"           # pantau | kalibrasi | uji
     skenario_uji = None
     mulai_mode = 0.0
-    sampel_kalibrasi, sampel_tekstur_uji = [], []
+    sampel_kalibrasi, sampel_tekstur_uji, sampel_fitur_uji = [], [], []
     riwayat = []
     fps, t_frame = 0.0, time.time()
 
@@ -367,6 +388,8 @@ def main():
             progres = min((sekarang - mulai_mode) / DURASI_UJI, 1.0)
             if kotak:
                 sampel_tekstur_uji.append(skor_t)
+                if args.debug:
+                    sampel_fitur_uji.append(fitur_debug(crop))
             if progres >= 1.0:
                 skor_t_uji = (float(np.median(sampel_tekstur_uji))
                               if sampel_tekstur_uji else 0.0)
@@ -384,6 +407,11 @@ def main():
                     "keputusan": keputusan,
                 })
                 riwayat.append((f"{skenario_uji}: {keputusan}", diterima))
+                if args.debug and sampel_fitur_uji:
+                    kunci = sampel_fitur_uji[0].keys()
+                    median = {k: round(float(np.median(
+                        [f[k] for f in sampel_fitur_uji])), 3) for k in kunci}
+                    print(f"[debug {skenario_uji}] {median}")
                 print(f"[{skenario_uji}] tekstur {skor_t_uji:.2f} "
                       f"(ambang {ambang_tekstur:.2f}), gerak {skor_g:.2f} "
                       f"(ambang {args.ambang_gerak:.2f}) -> {keputusan} "
@@ -417,7 +445,7 @@ def main():
         elif tombol < 128 and chr(tombol) in SKENARIO:
             mode, mulai_mode = "uji", sekarang
             skenario_uji = SKENARIO[chr(tombol)]
-            sampel_tekstur_uji = []
+            sampel_tekstur_uji, sampel_fitur_uji = [], []
             pelacak.reset()
         elif tombol == ord("s"):
             os.makedirs("hasil", exist_ok=True)
