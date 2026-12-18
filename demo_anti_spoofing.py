@@ -318,7 +318,7 @@ def gambar_tampilan(frame, kotak, peta_patch, skor_t, ambang_t, skor_g,
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (20, 20, 20), 2)
 
     y = 40
-    cv2.putText(kanvas, "ANTI-SPOOFING TIGA LAPIS", (px, y),
+    cv2.putText(kanvas, "ANTI-SPOOFING EMPAT LAPIS", (px, y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.62, TEKS, 2)
     y += 22
     cv2.putText(kanvas, "TUBES Sistem Keamanan Cerdas", (px, y),
@@ -564,7 +564,7 @@ def main():
             args.ambang_gerak, skor_i, args.ambang_identitas, status,
             warna, progres, riwayat,
             pelacak.citra_akumulasi(), fps)
-        cv2.imshow("Demo Anti-Spoofing Tiga Lapis", kanvas)
+        cv2.imshow("Demo Anti-Spoofing Empat Lapis", kanvas)
 
         tombol = cv2.waitKey(1) & 0xFF
         if tombol == ord("q"):
