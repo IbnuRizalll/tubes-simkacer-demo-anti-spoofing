@@ -120,6 +120,7 @@ def penalti_moire(wajah_bgr):
 
 def fitur_debug(wajah_bgr):
     """Fitur mentah crop wajah untuk kalibrasi pembeda medium presentasi."""
+    wajah_bgr = cv2.resize(wajah_bgr, (256, 256))
     ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
     hsv = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2HSV)
     gray = ycbcr[:, :, 0]
@@ -143,6 +144,7 @@ def skor_tekstur_patch(wajah_bgr, grid=4):
     Makin tinggi makin kaya tekstur mikronya. Mengembalikan juga skor
     tiap patch (grid x grid) untuk divisualkan sebagai peta patch.
     """
+    wajah_bgr = cv2.resize(wajah_bgr, (256, 256))
     ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
     h, w = ycbcr.shape[:2]
     ph, pw = h // grid, w // grid
@@ -265,13 +267,16 @@ class PelacakRPPG:
         h, w = crop.shape[:2]
         roi = crop[int(h*0.08):int(h*0.28), int(w*0.3):int(w*0.7)]
         if roi.size:
-            self.riwayat.append((time.time(), float(roi[:, :, 1].mean())))
+            self.riwayat.append((time.time(), roi.reshape(-1,3).mean(axis=0)))
             while self.riwayat and time.time() - self.riwayat[0][0] > 10:
                 self.riwayat.popleft()
     def skor(self):
         if len(self.riwayat) < 30:
             return 0.0
-        t = np.array([a for a, _ in self.riwayat]); v = np.array([b for _, b in self.riwayat])
+        t = np.array([a for a, _ in self.riwayat]); rgb = np.array([b for _, b in self.riwayat], dtype=float)
+        rgb = rgb / np.maximum(rgb.mean(axis=0), 1e-9)
+        s1 = rgb[:,1] - rgb[:,0]; s2 = rgb[:,1] + rgb[:,0] - 2*rgb[:,2]
+        v = s1 + (np.std(s1) / max(np.std(s2),1e-9)) * s2
         if t[-1] - t[0] < 3:
             return 0.0
         fs = 30.0
