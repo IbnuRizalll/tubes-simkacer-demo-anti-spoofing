@@ -65,7 +65,7 @@ import numpy as np
 
 SKENARIO = {"1": "wajah_asli", "2": "foto_cetak", "3": "replay_layar"}
 DURASI_UJI = 4.0
-DURASI_KALIBRASI = 3.0
+DURASI_KALIBRASI = 6.0
 LEBAR_PANEL = 360
 
 # palet tampilan (BGR): latar gelap netral, hijau diterima, merah ditolak
@@ -220,6 +220,66 @@ class PelacakGerak:
         return np.clip(self.akumulasi, 0, 255).astype(np.uint8)
 
 
+class PelacakKedip:
+    """Kedipan dari patch mata landmark YuNet: rasio piksel gelap mata."""
+    def __init__(self):
+        self.riwayat = deque()
+    def reset(self):
+        self.riwayat.clear()
+    def perbarui(self, frame, b):
+        x, y, w, h = b[0], b[1], b[2], b[3]
+        nilai = []
+        for ex, ey in ((b[4], b[5]), (b[6], b[7])):
+            r = max(int(w * 0.09), 4)
+            patch = frame[max(int(ey)-r,0):int(ey)+r, max(int(ex)-r,0):int(ex)+r]
+            if patch.size:
+                gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+                nilai.append(float((gray < np.percentile(gray, 25)).mean()))
+        if nilai:
+            self.riwayat.append((time.time(), float(np.mean(nilai))))
+            while self.riwayat and time.time() - self.riwayat[0][0] > DURASI_UJI:
+                self.riwayat.popleft()
+    def jumlah_kedip(self):
+        if len(self.riwayat) < 10:
+            return 0
+        v = np.array([n for _, n in self.riwayat])
+        ambang = np.median(v) - 0.5 * np.std(v)
+        kedip, di_bawah = 0, False
+        for n in v:
+            if n < ambang and not di_bawah:
+                kedip += 1; di_bawah = True
+            elif n >= ambang:
+                di_bawah = False
+        return kedip
+
+class PelacakRPPG:
+    """Sinyal denyut rPPG: kanal hijau ROI dahi/pipi, FFT 0,7-3 Hz."""
+    def __init__(self):
+        self.riwayat = deque()
+    def reset(self):
+        self.riwayat.clear()
+    def perbarui(self, crop):
+        h, w = crop.shape[:2]
+        roi = crop[int(h*0.08):int(h*0.28), int(w*0.3):int(w*0.7)]
+        if roi.size:
+            self.riwayat.append((time.time(), float(roi[:, :, 1].mean())))
+            while self.riwayat and time.time() - self.riwayat[0][0] > 10:
+                self.riwayat.popleft()
+    def skor(self):
+        if len(self.riwayat) < 60:
+            return 0.0
+        t = np.array([a for a, _ in self.riwayat]); v = np.array([b for _, b in self.riwayat])
+        if t[-1] - t[0] < 4:
+            return 0.0
+        fs = len(t) / (t[-1] - t[0])
+        v = v - np.polyval(np.polyfit(t - t[0], v, 1), t - t[0])
+        spektrum = np.abs(np.fft.rfft(v * np.hanning(len(v))))
+        freq = np.fft.rfftfreq(len(v), 1 / fs)
+        pita = (freq >= 0.7) & (freq <= 3.0)
+        if not pita.any() or spektrum[~pita].size == 0:
+            return 0.0
+        return float(spektrum[pita].max() / (np.median(spektrum[~pita]) + 1e-9))
+
 # ---------------------------------------------------------------- tampilan
 def bar_skor(kanvas, x, y, lebar, skor, ambang, maksimum, lolos):
     """Bar skor dengan penanda posisi ambang."""
@@ -339,6 +399,8 @@ def main():
                     help="ambang awal skor tekstur (kalibrasi dengan tombol k)")
     ap.add_argument("--ambang-gerak", type=float, default=0.35,
                     help="ambang skor gerak temporal")
+    ap.add_argument("--ambang-rppg", type=float, default=3.0,
+                    help="ambang SNR sinyal denyut rPPG")
     ap.add_argument("--ambang-identitas", type=float, default=0.363,
                     help="ambang cosine similarity SFace (rekomendasi OpenCV Zoo)")
     ap.add_argument("--debug", action="store_true",
@@ -367,6 +429,8 @@ def main():
 
     ambang_tekstur = args.ambang_tekstur
     pelacak = PelacakGerak()
+    pelacak_kedip = PelacakKedip()
+    pelacak_rppg = PelacakRPPG()
     mode = "pantau"           # pantau | kalibrasi | uji
     skenario_uji = None
     mulai_mode = 0.0
@@ -400,6 +464,8 @@ def main():
             crop = frame[y:y + h, x:x + w]
             skor_t, peta = skor_tekstur_patch(crop)
             pelacak.perbarui(crop, (x + w / 2, y + h / 2))
+            pelacak_kedip.perbarui(frame, b)
+            pelacak_rppg.perbarui(crop)
             skor_g = pelacak.skor()
             wajah_selaras = pengenal.alignCrop(frame, b)
             embedding = pengenal.feature(wajah_selaras).flatten()
@@ -416,7 +482,8 @@ def main():
                     sampel_embedding.append(embedding)
             if progres >= 1.0 and sampel_kalibrasi:
                 baseline = float(np.median(sampel_kalibrasi))
-                ambang_tekstur = baseline * 0.90
+                sebaran = float(np.percentile(sampel_kalibrasi, 10))
+                ambang_tekstur = min(baseline * 0.90, sebaran * 0.98)
                 if sampel_embedding:
                     rata = np.median(sampel_embedding, axis=0)
                     embedding_terdaftar = rata / max(
@@ -439,8 +506,12 @@ def main():
                               if sampel_identitas_uji else 0.0)
                 identitas_lolos = (embedding_terdaftar is None
                                    or skor_i_uji >= args.ambang_identitas)
+                kedip = pelacak_kedip.jumlah_kedip()
+                skor_rppg = pelacak_rppg.skor()
+                gerak_lolos = skor_g >= args.ambang_gerak and kedip >= 1
                 diterima = (skor_t_uji >= ambang_tekstur
-                            and skor_g >= args.ambang_gerak
+                            and gerak_lolos
+                            and skor_rppg >= args.ambang_rppg
                             and identitas_lolos)
                 keputusan = "DITERIMA" if diterima else "DITOLAK"
                 path = catat_hasil({
@@ -453,6 +524,9 @@ def main():
                     "ambang_gerak": args.ambang_gerak,
                     "kemiripan_identitas": round(skor_i_uji, 3),
                     "ambang_identitas": args.ambang_identitas,
+                    "jumlah_kedip": kedip,
+                    "skor_rppg": round(skor_rppg, 3),
+                    "ambang_rppg": args.ambang_rppg,
                     "keputusan": keputusan,
                 })
                 riwayat.append((f"{skenario_uji}: {keputusan}", diterima))
@@ -463,12 +537,13 @@ def main():
                     print(f"[debug {skenario_uji}] {median}")
                 print(f"[{skenario_uji}] tekstur {skor_t_uji:.2f} "
                       f"(ambang {ambang_tekstur:.2f}), gerak {skor_g:.2f} "
-                      f"(ambang {args.ambang_gerak:.2f}), identitas "
+                      f"(ambang {args.ambang_gerak:.2f}), kedip {kedip}x, "
+                      f"rPPG {skor_rppg:.2f} (ambang {args.ambang_rppg:.2f}), identitas "
                       f"{skor_i_uji:.3f} (ambang "
                       f"{args.ambang_identitas:.3f}) -> {keputusan} "
                       f"tercatat di {path}")
                 mode = "pantau"
-                pelacak.reset()
+                pelacak.reset(); pelacak_kedip.reset(); pelacak_rppg.reset()
 
         diterima = bool(kotak) and skor_t >= ambang_tekstur \
             and skor_g >= args.ambang_gerak \
@@ -502,7 +577,7 @@ def main():
             skenario_uji = SKENARIO[chr(tombol)]
             sampel_tekstur_uji, sampel_fitur_uji = [], []
             sampel_identitas_uji = []
-            pelacak.reset()
+            pelacak.reset(); pelacak_kedip.reset(); pelacak_rppg.reset()
         elif tombol == ord("s"):
             os.makedirs("hasil", exist_ok=True)
             nama = time.strftime("hasil/screenshot_%Y%m%d_%H%M%S.png")
