@@ -120,7 +120,6 @@ def penalti_moire(wajah_bgr):
 
 def fitur_debug(wajah_bgr):
     """Fitur mentah crop wajah untuk kalibrasi pembeda medium presentasi."""
-    wajah_bgr = cv2.resize(wajah_bgr, (256, 256))
     ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
     hsv = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2HSV)
     gray = ycbcr[:, :, 0]
@@ -144,7 +143,6 @@ def skor_tekstur_patch(wajah_bgr, grid=4):
     Makin tinggi makin kaya tekstur mikronya. Mengembalikan juga skor
     tiap patch (grid x grid) untuk divisualkan sebagai peta patch.
     """
-    wajah_bgr = cv2.resize(wajah_bgr, (256, 256))
     ycbcr = cv2.cvtColor(wajah_bgr, cv2.COLOR_BGR2YCrCb)
     h, w = ycbcr.shape[:2]
     ph, pw = h // grid, w // grid
@@ -519,10 +517,11 @@ def main():
                                    or skor_i_uji >= args.ambang_identitas)
                 kedip = pelacak_kedip.jumlah_kedip()
                 skor_rppg = pelacak_rppg.skor()
-                gerak_lolos = skor_g >= args.ambang_gerak and kedip >= 1
+                # kedip dan rPPG dicatat sebagai indikator pendukung:
+                # uji 18 Des menunjukkan keduanya ikut lolos pada foto
+                # yang digoyang, jadi tidak dijadikan penentu keputusan.
                 diterima = (skor_t_uji >= ambang_tekstur
-                            and gerak_lolos
-                            and skor_rppg >= args.ambang_rppg
+                            and skor_g >= args.ambang_gerak
                             and identitas_lolos)
                 keputusan = "DITERIMA" if diterima else "DITOLAK"
                 path = catat_hasil({
