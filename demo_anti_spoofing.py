@@ -242,12 +242,15 @@ class PelacakKedip:
     def jumlah_kedip(self):
         if len(self.riwayat) < 10:
             return 0
+        t = np.array([a for a, _ in self.riwayat])
         v = np.array([n for _, n in self.riwayat])
-        ambang = np.median(v) - 0.5 * np.std(v)
-        kedip, di_bawah = 0, False
-        for n in v:
-            if n < ambang and not di_bawah:
-                kedip += 1; di_bawah = True
+        if len(v) >= 5:
+            v = np.convolve(v, np.ones(5) / 5, mode='same')
+        ambang = np.median(v) - 1.0 * np.std(v)
+        kedip, di_bawah, terakhir = 0, False, -1.0
+        for waktu, n in zip(t, v):
+            if n < ambang and not di_bawah and waktu - terakhir > 0.3:
+                kedip += 1; di_bawah = True; terakhir = waktu
             elif n >= ambang:
                 di_bawah = False
         return kedip
@@ -266,12 +269,15 @@ class PelacakRPPG:
             while self.riwayat and time.time() - self.riwayat[0][0] > 10:
                 self.riwayat.popleft()
     def skor(self):
-        if len(self.riwayat) < 60:
+        if len(self.riwayat) < 30:
             return 0.0
         t = np.array([a for a, _ in self.riwayat]); v = np.array([b for _, b in self.riwayat])
         if t[-1] - t[0] < 4:
             return 0.0
-        fs = len(t) / (t[-1] - t[0])
+        fs = 30.0
+        t_baru = np.arange(t[0], t[-1], 1 / fs)
+        v = np.interp(t_baru, t, v)
+        t = t_baru
         v = v - np.polyval(np.polyfit(t - t[0], v, 1), t - t[0])
         spektrum = np.abs(np.fft.rfft(v * np.hanning(len(v))))
         freq = np.fft.rfftfreq(len(v), 1 / fs)
