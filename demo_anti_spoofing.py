@@ -272,7 +272,7 @@ class PelacakRPPG:
         if len(self.riwayat) < 30:
             return 0.0
         t = np.array([a for a, _ in self.riwayat]); v = np.array([b for _, b in self.riwayat])
-        if t[-1] - t[0] < 4:
+        if t[-1] - t[0] < 3:
             return 0.0
         fs = 30.0
         t_baru = np.arange(t[0], t[-1], 1 / fs)
